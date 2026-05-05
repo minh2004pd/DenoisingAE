@@ -4,6 +4,7 @@ from typing import Optional
 import torch
 
 from data import BrainDataset
+from brats_npy_dataset import BratsNpyDataset
 
 
 class DataDescriptor:
@@ -39,6 +40,18 @@ class DataDescriptor:
                                                  num_workers=self.n_workers)
 
         return dataloader
+
+
+class BratsNpyDataDescriptor(DataDescriptor):
+    """DataDescriptor using preprocessed .npy slices from preprocessed_split.json."""
+
+    def __init__(self, data_root: str, **kwargs):
+        super().__init__(**kwargs)
+        self.data_root = data_root
+
+    def get_dataset(self, split: str):
+        assert split in ["train", "val"]
+        return BratsNpyDataset(self.data_root, split=split, healthy_only=True)
 
 
 class BrainAEDataDescriptor(DataDescriptor):

@@ -12,7 +12,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from training import simple_train_step, simple_val_step
 from metrics import Loss
 from trainer import Trainer
-from data_descriptor import BrainAEDataDescriptor, DataDescriptor
+from data_descriptor import BrainAEDataDescriptor, BratsNpyDataDescriptor, DataDescriptor
 from utilities import median_pool, ModelSaver
 from unet import UNet
 
@@ -24,7 +24,7 @@ def denoising(identifier: str, data: Optional[Union[str, DataDescriptor]] = None
 
         ns = torch.normal(mean=torch.zeros(x.shape[0], x.shape[1], noise_res, noise_res), std=noise_std).to(x.device)
 
-        ns = F.upsample_bilinear(ns, size=[128, 128])
+        ns = F.interpolate(ns, size=[128, 128], mode="bilinear", align_corners=False)
 
         # Roll to randomly translate the generated noise.
         roll_x = random.choice(range(128))
@@ -58,8 +58,9 @@ def denoising(identifier: str, data: Optional[Union[str, DataDescriptor]] = None
 
     def loss_f(trainer, batch, batch_results):
 
-        y = batch[1]
-        mask = batch[1].sum(dim=1, keepdim=True) > 0.01
+        y = batch[1]  # clean image (set by forward: batch[1] = batch[0] before noise)
+        # Foreground mask from clean image — works for both original .npz and brats_npy
+        mask = y.sum(dim=1, keepdim=True) > 0.01
 
         return (torch.pow(batch_results - y, 2) * mask.float()).mean()
 
@@ -106,9 +107,16 @@ def denoising(identifier: str, data: Optional[Union[str, DataDescriptor]] = None
     return trainer
 
 
-def train(id: str = "model", noise_res: int = 16, noise_std: float = 0.2, seed: int = 0, batch_size: int = 16):
-    dd = BrainAEDataDescriptor(dataset="brats2021", n_train_patients=None, n_val_patients=None,
-                               seed=seed, batch_size=batch_size)
+def train(id: str = "model", noise_res: int = 16, noise_std: float = 0.2, seed: int = 0,
+          batch_size: int = 16, dataset: str = "brats_npy", data_root: str = None):
+
+    if dataset == "brats_npy":
+        if data_root is None:
+            raise ValueError("--data_root is required when --dataset=brats_npy")
+        dd = BratsNpyDataDescriptor(data_root=data_root, batch_size=batch_size)
+    else:
+        dd = BrainAEDataDescriptor(dataset="brats2021", n_train_patients=None, n_val_patients=None,
+                                   seed=seed, batch_size=batch_size)
 
     trainer = denoising(id, data=dd, lr=0.0001, depth=4,
                         wf=6, noise_std=noise_std, noise_res=noise_res)
@@ -122,10 +130,12 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("-id", "--identifier", type=str, default="model", help="model name.")
-    parser.add_argument("-nr", "--noise_res", type=float, default=16,  help="noise resolution.")
+    parser.add_argument("-nr", "--noise_res", type=int, default=16,  help="noise resolution.")
     parser.add_argument("-ns", "--noise_std", type=float, default=0.2, help="noise magnitude.")
     parser.add_argument("-s", "--seed", type=int, default=0, help="random seed.")
     parser.add_argument("-bs", "--batch_size", type=int, default=16, help="model training batch size")
+    parser.add_argument("--dataset", type=str, default="brats_npy", help="dataset: brats_npy or brats2021")
+    parser.add_argument("--data_root", type=str, default=None, help="path to brats2021 dir with preprocessed_split.json")
 
     args = parser.parse_args()
 
@@ -133,4 +143,6 @@ if __name__ == "__main__":
           noise_res=args.noise_res,
           noise_std=args.noise_std,
           seed=args.seed,
-          batch_size=args.batch_size)
+          batch_size=args.batch_size,
+          dataset=args.dataset,
+          data_root=args.data_root)

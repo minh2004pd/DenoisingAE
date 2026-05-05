@@ -1,0 +1,28 @@
+# Checkpoints (uploaded to HuggingFace, not committed)
+saved_models/
+*.pt
+*.pth
+
+# Datasets and preprocessing artefacts
+data/
+data_splits/
+
+# Run outputs
+anomaly_results*/
+runs/
+logs/
+*.log
+
+# Environment / build
+.env
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
